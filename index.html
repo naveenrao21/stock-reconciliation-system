@@ -1,0 +1,227 @@
+
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Stock Reconciliation System</title>
+
+    <link rel="stylesheet"
+          href="{{ url_for('static', filename='style.css') }}">
+</head>
+
+<body>
+
+    <div class="container">
+
+        <!-- Header -->
+        <header class="header">
+            <div class="logo">📦</div>
+
+            <div>
+                <h1>Stock Reconciliation System</h1>
+                <p>Item-wise & Location-wise Quantity Comparison</p>
+            </div>
+        </header>
+
+
+        <!-- Messages -->
+        {% if error %}
+        <div class="alert error">
+            {{ error }}
+        </div>
+        {% endif %}
+
+        {% if success %}
+        <div class="alert success">
+            {{ success }}
+        </div>
+        {% endif %}
+
+
+        <!-- Upload Section -->
+        <section class="upload-section">
+
+            <h2>Upload Excel Files</h2>
+
+            <p class="section-description">
+                Upload your Master Stock Excel and Location Stock Excel
+                to begin reconciliation.
+            </p>
+
+            <form action="/upload"
+                  method="POST"
+                  enctype="multipart/form-data">
+
+                <div class="upload-grid">
+
+                    <!-- Master Excel -->
+                    <div class="upload-card">
+
+                        <div class="file-icon">📊</div>
+
+                        <h3>Master Excel</h3>
+
+                        <p>Upload your master stock file</p>
+
+                        <input type="file"
+                               name="master_file"
+                               accept=".xlsx,.xls"
+                               required>
+
+                    </div>
+
+
+                    <!-- Location Excel -->
+                    <div class="upload-card">
+
+                        <div class="file-icon">📁</div>
+
+                        <h3>Location Excel</h3>
+
+                        <p>Upload your location stock file</p>
+
+                        <input type="file"
+                               name="location_file"
+                               accept=".xlsx,.xls"
+                               required>
+
+                    </div>
+
+                </div>
+
+
+                <button type="submit" class="compare-button">
+                    ⚖ Compare Stock
+                </button>
+
+            </form>
+
+        </section>
+
+
+        <!-- Excel Preview Section -->
+        {% if master_sheets or location_sheets %}
+
+        <section class="preview-section">
+
+            <h2>Excel File Information</h2>
+
+            {% if master_sheets %}
+
+            <h3>Master Excel</h3>
+
+            {% for sheet in master_sheets %}
+
+            <div class="sheet-card">
+
+                <h4>Worksheet: {{ sheet.sheet_name }}</h4>
+
+                <p>Total Records: {{ sheet.total_rows }}</p>
+
+                <p>Columns:</p>
+
+                <div class="column-list">
+                    {% for column in sheet.columns %}
+                        <span>{{ column }}</span>
+                    {% endfor %}
+                </div>
+
+                <h4>Data Preview</h4>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                {% for column in sheet.columns %}
+                                <th>{{ column }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for row in sheet.preview %}
+                            <tr>
+                                {% for column in sheet.columns %}
+                                <td>{{ row.get(column, '') }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+            {% endif %}
+
+
+            {% if location_sheets %}
+
+            <h3>Location Excel</h3>
+
+            {% for sheet in location_sheets %}
+
+            <div class="sheet-card">
+
+                <h4>Worksheet: {{ sheet.sheet_name }}</h4>
+
+                <p>Total Records: {{ sheet.total_rows }}</p>
+
+                <p>Columns:</p>
+
+                <div class="column-list">
+                    {% for column in sheet.columns %}
+                        <span>{{ column }}</span>
+                    {% endfor %}
+                </div>
+
+                <h4>Data Preview</h4>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                {% for column in sheet.columns %}
+                                <th>{{ column }}</th>
+                                {% endfor %}
+                            </tr>
+                        </thead>
+
+                        <tbody>
+                            {% for row in sheet.preview %}
+                            <tr>
+                                {% for column in sheet.columns %}
+                                <td>{{ row.get(column, '') }}</td>
+                                {% endfor %}
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+
+            </div>
+
+            {% endfor %}
+
+            {% endif %}
+
+        </section>
+
+        {% endif %}
+
+
+        <!-- Footer -->
+        <footer>
+            Stock Reconciliation System |
+            Powered by Python & Flask
+        </footer>
+
+    </div>
+
+</body>
+</html>
