@@ -1,0 +1,290 @@
+
+/* =====================================
+   STOCK RECONCILIATION SYSTEM
+   Main Website Styling
+===================================== */
+
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+
+body {
+    font-family: 'Segoe UI', Arial, sans-serif;
+    background: #f3f6fb;
+    color: #263445;
+    line-height: 1.6;
+}
+
+/* Main Container */
+
+.container {
+    width: 92%;
+    max-width: 1250px;
+    margin: 35px auto;
+}
+
+/* Header */
+
+.header {
+    display: flex;
+    align-items: center;
+    gap: 18px;
+    background: #ffffff;
+    padding: 25px 30px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0, 0, 0, 0.05);
+    margin-bottom: 30px;
+}
+
+.logo {
+    font-size: 38px;
+    background: #eaf1ff;
+    padding: 12px;
+    border-radius: 12px;
+}
+
+.header h1 {
+    font-size: 25px;
+    color: #173b72;
+    font-weight: 700;
+}
+
+.header p {
+    color: #718096;
+    font-size: 14px;
+}
+
+/* Upload Section */
+
+.upload-section,
+.preview-section {
+    background: #ffffff;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0, 0, 0, 0.05);
+    margin-bottom: 25px;
+}
+
+.upload-section h2,
+.preview-section h2 {
+    font-size: 22px;
+    color: #173b72;
+    margin-bottom: 8px;
+}
+
+.section-description {
+    color: #718096;
+    margin-bottom: 25px;
+    font-size: 14px;
+}
+
+/* Upload Cards */
+
+.upload-grid {
+    display: grid;
+    grid-template-columns: repeat(2, 1fr);
+    gap: 25px;
+    margin-bottom: 30px;
+}
+
+.upload-card {
+    border: 2px dashed #cbd5e1;
+    border-radius: 12px;
+    padding: 30px 20px;
+    text-align: center;
+    background: #fafcff;
+    transition: 0.3s ease;
+}
+
+.upload-card:hover {
+    border-color: #2563eb;
+    background: #f0f6ff;
+    transform: translateY(-3px);
+}
+
+.file-icon {
+    font-size: 40px;
+    margin-bottom: 12px;
+}
+
+.upload-card h3 {
+    color: #263f65;
+    font-size: 18px;
+    margin-bottom: 5px;
+}
+
+.upload-card p {
+    color: #718096;
+    font-size: 13px;
+    margin-bottom: 18px;
+}
+
+.upload-card input[type="file"] {
+    width: 100%;
+    font-size: 13px;
+    cursor: pointer;
+}
+
+/* Compare Button */
+
+.compare-button {
+    display: block;
+    width: 100%;
+    padding: 16px;
+    background: #2563eb;
+    color: #ffffff;
+    border: none;
+    border-radius: 8px;
+    font-size: 16px;
+    font-weight: 600;
+    cursor: pointer;
+    transition: 0.3s ease;
+}
+
+.compare-button:hover {
+    background: #174bb5;
+    box-shadow: 0 5px 15px rgba(37, 99, 235, 0.2);
+}
+
+/* Alert Messages */
+
+.alert {
+    padding: 15px 20px;
+    border-radius: 8px;
+    margin-bottom: 20px;
+    font-size: 14px;
+    font-weight: 500;
+}
+
+.alert.success {
+    background: #dcfce7;
+    color: #166534;
+    border: 1px solid #bbf7d0;
+}
+
+.alert.error {
+    background: #fee2e2;
+    color: #991b1b;
+    border: 1px solid #fecaca;
+}
+
+/* Excel Preview */
+
+.preview-section h3 {
+    color: #2563eb;
+    font-size: 18px;
+    margin: 25px 0 15px;
+}
+
+.sheet-card {
+    border: 1px solid #e2e8f0;
+    padding: 20px;
+    border-radius: 10px;
+    margin-bottom: 20px;
+    background: #ffffff;
+}
+
+.sheet-card h4 {
+    color: #334155;
+    margin-bottom: 10px;
+}
+
+.sheet-card p {
+    color: #64748b;
+    font-size: 14px;
+    margin-bottom: 10px;
+}
+
+/* Column Labels */
+
+.column-list {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    margin-bottom: 20px;
+}
+
+.column-list span {
+    background: #eaf1ff;
+    color: #1d4ed8;
+    padding: 6px 12px;
+    border-radius: 5px;
+    font-size: 12px;
+    font-weight: 600;
+}
+
+/* Tables */
+
+.table-wrapper {
+    width: 100%;
+    overflow-x: auto;
+    margin-top: 12px;
+}
+
+table {
+    width: 100%;
+    border-collapse: collapse;
+    min-width: 600px;
+    font-size: 13px;
+}
+
+th {
+    background: #173b72;
+    color: #ffffff;
+    padding: 12px;
+    text-align: left;
+    white-space: nowrap;
+}
+
+td {
+    padding: 11px 12px;
+    border-bottom: 1px solid #e2e8f0;
+    color: #475569;
+}
+
+tbody tr:hover {
+    background: #f1f5f9;
+}
+
+/* Footer */
+
+footer {
+    text-align: center;
+    color: #94a3b8;
+    font-size: 13px;
+    padding: 25px 10px;
+}
+
+/* Responsive Design */
+
+@media (max-width: 768px) {
+
+    .container {
+        width: 95%;
+        margin: 15px auto;
+    }
+
+    .header {
+        padding: 18px;
+    }
+
+    .header h1 {
+        font-size: 19px;
+    }
+
+    .upload-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .upload-section,
+    .preview-section {
+        padding: 20px;
+    }
+
+    .logo {
+        font-size: 28px;
+    }
+}
+
