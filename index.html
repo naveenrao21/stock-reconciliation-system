@@ -8,7 +8,7 @@
 
     <link rel="stylesheet" href="./static/style.css">
 
-    <!-- Excel processing library -->
+    <!-- Excel Processing Library -->
     <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 </head>
 
@@ -24,6 +24,7 @@
         </div>
     </header>
 
+    <!-- Excel Upload Section -->
     <section class="upload-section">
 
         <h2>Upload Excel Files</h2>
@@ -37,26 +38,32 @@
 
             <div class="upload-grid">
 
+                <!-- Master Excel -->
                 <div class="upload-card">
                     <div class="file-icon">📊</div>
                     <h3>Master Excel</h3>
                     <p>Upload your master stock file</p>
 
-                    <input type="file"
-                           id="masterFile"
-                           accept=".xlsx,.xls"
-                           required>
+                    <input
+                        type="file"
+                        id="masterFile"
+                        accept=".xlsx,.xls"
+                        required
+                    >
                 </div>
 
+                <!-- Location Excel -->
                 <div class="upload-card">
                     <div class="file-icon">📁</div>
                     <h3>Location Excel</h3>
                     <p>Upload your location stock file</p>
 
-                    <input type="file"
-                           id="locationFile"
-                           accept=".xlsx,.xls"
-                           required>
+                    <input
+                        type="file"
+                        id="locationFile"
+                        accept=".xlsx,.xls"
+                        required
+                    >
                 </div>
 
             </div>
@@ -71,16 +78,28 @@
 
     </section>
 
-    <section id="previewSection" class="preview-section"
-             style="display:none;">
+    <!-- Excel Preview Section -->
+    <section
+        id="previewSection"
+        class="preview-section"
+        style="display:none;"
+    >
 
         <h2>Excel File Information</h2>
 
         <div id="masterPreview"></div>
+
         <div id="locationPreview"></div>
 
     </section>
 
+    <!-- Stock Comparison Results -->
+    <section
+        id="resultSection"
+        class="preview-section"
+    ></section>
+
+    <!-- Footer -->
     <footer>
         Stock Reconciliation System |
         Browser-Based Excel Processing
@@ -88,6 +107,7 @@
 
 </div>
 
+<!-- JavaScript -->
 <script src="./static/script.js"></script>
 
 </body>
