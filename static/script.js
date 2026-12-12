@@ -11,12 +11,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     const MAX_FILE_SIZE = 20 * 1024 * 1024;
 
-    // Validate uploaded Excel file
-    function validateFile(file, label) {
+    let reconciliationData = [];
 
-        if (!file) {
-            throw new Error("Please select " + label + ".");
-        }
+    function validateFile(file, label) {
+        if (!file) throw new Error("Please select " + label + ".");
 
         const extension = file.name.split(".").pop().toLowerCase();
 
@@ -27,11 +25,12 @@ document.addEventListener("DOMContentLoaded", function () {
         if (file.size > MAX_FILE_SIZE) {
             throw new Error(label + " exceeds the 20 MB limit.");
         }
-
-        return true;
     }
 
-    // Escape HTML values
+    function normalize(value) {
+        return String(value ?? "").trim().toUpperCase();
+    }
+
     function escapeHTML(value) {
         return String(value ?? "").replace(/[&<>"']/g, function (char) {
             return {
@@ -44,10 +43,19 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Read and display Excel workbook
-    async function readExcel(file, containerId, title) {
+    function getColumn(headers, columnName) {
+        const index = headers.findIndex(
+            h => normalize(h) === normalize(columnName)
+        );
 
-        const container = document.getElementById(containerId);
+        if (index === -1) {
+            throw new Error("Required column not found: " + columnName);
+        }
+
+        return index;
+    }
+
+    async function loadSheet(file, requiredColumns) {
 
         const buffer = await file.arrayBuffer();
 
@@ -56,81 +64,261 @@ document.addEventListener("DOMContentLoaded", function () {
             cellDates: true
         });
 
-        let output = `
-            <h3>${escapeHTML(title)}</h3>
-            <p>File: ${escapeHTML(file.name)}</p>
-            <p>Total Worksheets: ${workbook.SheetNames.length}</p>
-        `;
+        const sheetName = workbook.SheetNames[0];
 
-        workbook.SheetNames.forEach(function (sheetName) {
+        if (!sheetName) {
+            throw new Error("No worksheet found in " + file.name);
+        }
 
-            const worksheet = workbook.Sheets[sheetName];
-
-            const rows = XLSX.utils.sheet_to_json(worksheet, {
+        const rows = XLSX.utils.sheet_to_json(
+            workbook.Sheets[sheetName],
+            {
                 header: 1,
                 defval: "",
-                raw: false
-            });
+                raw: true
+            }
+        );
 
-            const columns = rows.length ? rows[0] : [];
-            const previewRows = rows.slice(1, 11);
+        if (rows.length < 2) {
+            throw new Error("No data found in " + file.name);
+        }
 
-            output += `
-                <div class="sheet-card">
+        const headers = rows[0];
 
-                    <h4>Worksheet: ${escapeHTML(sheetName)}</h4>
+        const indexes = {};
 
-                    <p>Total Data Rows: ${Math.max(rows.length - 1, 0)}</p>
-
-                    <h4>Columns</h4>
-
-                    <div class="column-list">
-                        ${columns.map(col =>
-                            `<span>${escapeHTML(col)}</span>`
-                        ).join("")}
-                    </div>
-
-                    <h4>Data Preview (First 10 Rows)</h4>
-
-                    <div class="table-wrapper">
-                        <table>
-                            <thead>
-                                <tr>
-                                    ${columns.map(col =>
-                                        `<th>${escapeHTML(col)}</th>`
-                                    ).join("")}
-                                </tr>
-                            </thead>
-
-                            <tbody>
-                                ${previewRows.map(row => `
-                                    <tr>
-                                        ${columns.map((col, index) =>
-                                            `<td>${escapeHTML(row[index])}</td>`
-                                        ).join("")}
-                                    </tr>
-                                `).join("")}
-                            </tbody>
-                        </table>
-                    </div>
-
-                </div>
-            `;
+        requiredColumns.forEach(column => {
+            indexes[column] = getColumn(headers, column);
         });
 
-        container.innerHTML = output;
+        return {
+            headers,
+            rows: rows.slice(1),
+            indexes,
+            workbook,
+            sheetName
+        };
     }
 
-    // Display selected filenames
+    function aggregateStock(data, locationColumn, itemColumn, qtyColumn) {
+
+        const stockMap = new Map();
+
+        data.rows.forEach(row => {
+
+            const location = normalize(row[data.indexes[locationColumn]]);
+            const item = normalize(row[data.indexes[itemColumn]]);
+
+            if (!location || !item) return;
+
+            const quantity = Number(
+                String(row[data.indexes[qtyColumn]] ?? 0).replace(/,/g, "")
+            );
+
+            if (!Number.isFinite(quantity)) {
+                throw new Error(
+                    "Invalid quantity for item: " + item
+                );
+            }
+
+            const key = JSON.stringify([location, item]);
+
+            if (!stockMap.has(key)) {
+                stockMap.set(key, {
+                    location,
+                    item,
+                    quantity: 0
+                });
+            }
+
+            stockMap.get(key).quantity += quantity;
+
+        });
+
+        return stockMap;
+    }
+
+    function renderPreview(data, containerId, title) {
+
+        const container = document.getElementById(containerId);
+
+        const previewRows = data.rows.slice(0, 10);
+
+        container.innerHTML = `
+            <div class="sheet-card">
+                <h3>${escapeHTML(title)}</h3>
+                <p>Worksheet: ${escapeHTML(data.sheetName)}</p>
+                <p>Total Data Rows: ${data.rows.length}</p>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                ${data.headers.map(h =>
+                                    `<th>${escapeHTML(h)}</th>`
+                                ).join("")}
+                            </tr>
+                        </thead>
+                        <tbody>
+                            ${previewRows.map(row => `
+                                <tr>
+                                    ${data.headers.map((h, i) =>
+                                        `<td>${escapeHTML(row[i])}</td>`
+                                    ).join("")}
+                                </tr>
+                            `).join("")}
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+    }
+
+    function compareStock(masterStock, locationStock) {
+
+        const allKeys = new Set([
+            ...masterStock.keys(),
+            ...locationStock.keys()
+        ]);
+
+        const results = [];
+
+        allKeys.forEach(key => {
+
+            const master = masterStock.get(key);
+            const location = locationStock.get(key);
+
+            const masterQty = master ? master.quantity : 0;
+            const locationQty = location ? location.quantity : 0;
+
+            results.push({
+                location: (location || master).location,
+                item: (location || master).item,
+                masterQty,
+                locationQty,
+                difference: locationQty - masterQty,
+                status: !master
+                    ? "Missing in Master"
+                    : !location
+                        ? "Missing in Location"
+                        : locationQty === masterQty
+                            ? "Matched"
+                            : "Difference"
+            });
+
+        });
+
+        return results.sort((a, b) =>
+            a.location.localeCompare(b.location) ||
+            a.item.localeCompare(b.item)
+        );
+    }
+
+    function displayResults(results) {
+
+        const matched = results.filter(r => r.status === "Matched").length;
+        const differences = results.filter(r => r.status === "Difference").length;
+        const missing = results.filter(r => r.status.includes("Missing")).length;
+
+        let html = `
+            <div class="sheet-card">
+                <h2>Stock Reconciliation Results</h2>
+
+                <p><strong>Total Items:</strong> ${results.length}</p>
+                <p><strong>Matched:</strong> ${matched}</p>
+                <p><strong>Differences:</strong> ${differences}</p>
+                <p><strong>Missing Records:</strong> ${missing}</p>
+
+                <button type="button" id="downloadReport"
+                    class="compare-button">
+                    Download Difference Excel
+                </button>
+
+                <div class="table-wrapper">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>Location</th>
+                                <th>Item</th>
+                                <th>Master Qty</th>
+                                <th>Location Qty</th>
+                                <th>Difference Qty</th>
+                                <th>Status</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+        `;
+
+        results.forEach(r => {
+
+            html += `
+                <tr>
+                    <td>${escapeHTML(r.location)}</td>
+                    <td>${escapeHTML(r.item)}</td>
+                    <td>${r.masterQty}</td>
+                    <td>${r.locationQty}</td>
+                    <td>${r.difference}</td>
+                    <td>${escapeHTML(r.status)}</td>
+                </tr>
+            `;
+
+        });
+
+        html += `
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+        `;
+
+        const resultContainer = document.getElementById("resultSection");
+
+        if (!resultContainer) {
+            const section = document.createElement("section");
+            section.id = "resultSection";
+            section.className = "preview-section";
+            previewSection.insertAdjacentElement("afterend", section);
+        }
+
+        document.getElementById("resultSection").innerHTML = html;
+
+        document.getElementById("downloadReport").addEventListener(
+            "click",
+            downloadExcel
+        );
+    }
+
+    function downloadExcel() {
+
+        const worksheet = XLSX.utils.json_to_sheet(
+            reconciliationData.map(r => ({
+                "Location": r.location,
+                "Item Name": r.item,
+                "Master Qty": r.masterQty,
+                "Location Qty": r.locationQty,
+                "Difference Qty": r.difference,
+                "Status": r.status
+            }))
+        );
+
+        const workbook = XLSX.utils.book_new();
+
+        XLSX.utils.book_append_sheet(
+            workbook,
+            worksheet,
+            "Stock Difference"
+        );
+
+        XLSX.writeFile(workbook, "Stock_Reconciliation_Report.xlsx");
+    }
+
     function showFileName(input) {
 
         input.addEventListener("change", function () {
 
             const file = this.files[0];
 
-            let message = this.parentElement.querySelector(
-                ".selected-file"
-            );
+            let message = this.parentElement.querySelector(".selected-file");
 
             if (!message) {
                 message = document.createElement("div");
@@ -147,7 +335,6 @@ document.addEventListener("DOMContentLoaded", function () {
     showFileName(masterInput);
     showFileName(locationInput);
 
-    // Process uploaded files
     form.addEventListener("submit", async function (event) {
 
         event.preventDefault();
@@ -161,28 +348,59 @@ document.addEventListener("DOMContentLoaded", function () {
             validateFile(locationInput.files[0], "Location Excel file");
 
             if (typeof XLSX === "undefined") {
-                throw new Error("Excel library could not be loaded. Check your internet connection.");
+                throw new Error("Excel library could not be loaded.");
             }
 
             compareButton.disabled = true;
-            compareButton.textContent = "Reading Excel Files...";
+            compareButton.textContent = "Comparing Stock...";
 
-            await readExcel(
+            const masterData = await loadSheet(
                 masterInput.files[0],
+                ["Location", "Item Name", "Closing Qty"]
+            );
+
+            const locationData = await loadSheet(
+                locationInput.files[0],
+                ["Location Name", "Item Name", "Closing"]
+            );
+
+            renderPreview(
+                masterData,
                 "masterPreview",
                 "Master Excel Information"
             );
 
-            await readExcel(
-                locationInput.files[0],
+            renderPreview(
+                locationData,
                 "locationPreview",
                 "Location Excel Information"
             );
 
+            const masterStock = aggregateStock(
+                masterData,
+                "Location",
+                "Item Name",
+                "Closing Qty"
+            );
+
+            const locationStock = aggregateStock(
+                locationData,
+                "Location Name",
+                "Item Name",
+                "Closing"
+            );
+
+            reconciliationData = compareStock(
+                masterStock,
+                locationStock
+            );
+
             previewSection.style.display = "block";
 
+            displayResults(reconciliationData);
+
             status.textContent =
-                "Both Excel files were read successfully!";
+                "Stock comparison completed successfully!";
 
             status.className = "alert success";
 
