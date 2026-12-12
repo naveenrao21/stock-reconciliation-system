@@ -382,7 +382,12 @@ document.addEventListener("DOMContentLoaded", function () {
 
             let comparisonStatus;
 
-            if (!masterExists) {
+            // Both quantities are zero
+            if (masterQty === 0 && locationQty === 0) {
+
+                comparisonStatus = "Matched";
+
+            } else if (!masterExists) {
 
                 comparisonStatus = "Missing in Master";
 
