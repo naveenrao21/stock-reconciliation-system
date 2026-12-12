@@ -14,7 +14,10 @@ document.addEventListener("DOMContentLoaded", function () {
 
     let reconciliationData = [];
 
-    // Validate Excel files
+    // --------------------------------------------------
+    // 1. Validate Excel files
+    // --------------------------------------------------
+
     function validateFile(file, label) {
 
         if (!file) {
@@ -32,16 +35,33 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // Normalize text: remove extra spaces, line breaks and BOM
+    // --------------------------------------------------
+    // 2. Normalize text
+    // --------------------------------------------------
+
     function normalize(value) {
+
         return String(value ?? "")
-            .replace(/^\uFEFF/, "")
+            .normalize("NFKC")
+            .replace(/[\u200B-\u200D\uFEFF]/g, "")
+            .replace(/\u00A0/g, " ")
             .replace(/\s+/g, " ")
             .trim()
             .toUpperCase();
     }
 
-    // Escape HTML
+    // Normalize values for matching location and item
+    // Ignores spaces and punctuation differences
+
+    function normalizeKey(value) {
+
+        return normalize(value).replace(/[^A-Z0-9]/g, "");
+    }
+
+    // --------------------------------------------------
+    // 3. Escape HTML
+    // --------------------------------------------------
+
     function escapeHTML(value) {
 
         return String(value ?? "").replace(/[&<>"']/g, function (char) {
@@ -57,8 +77,10 @@ document.addEventListener("DOMContentLoaded", function () {
         });
     }
 
-    // Find Excel column index
-    // Supports common column name variations
+    // --------------------------------------------------
+    // 4. Find required Excel columns
+    // --------------------------------------------------
+
     function getColumn(headers, acceptedNames, fileName) {
 
         const names = Array.isArray(acceptedNames)
@@ -70,18 +92,23 @@ document.addEventListener("DOMContentLoaded", function () {
         );
 
         if (index === -1) {
+
             throw new Error(
-                "Required column '" + names[0] + "' not found in '" +
-                fileName + "'. Found columns: " +
-                headers.map(h => String(h ?? "").trim()).join(" | ") +
-                ". Please check that the column headers are in the first row."
+                "Required column '" + names[0] +
+                "' not found in " + fileName +
+                ". Found columns: " +
+                headers.map(h => String(h ?? "").trim()).join(" | ")
             );
+
         }
 
         return index;
     }
 
-    // Read Excel file
+    // --------------------------------------------------
+    // 5. Read Excel file
+    // --------------------------------------------------
+
     async function loadSheet(file) {
 
         const buffer = await file.arrayBuffer();
@@ -110,52 +137,94 @@ document.addEventListener("DOMContentLoaded", function () {
             throw new Error("No data found in " + file.name);
         }
 
-        const headers = rows[0];
+        // Search the first 20 rows for the header row
+        let headerRowIndex = -1;
+        let indexes = null;
 
-        const indexes = {
-            location: getColumn(
-                headers,
-                ["Location Name", "Location"],
-                file.name
-            ),
+        for (let i = 0; i < Math.min(rows.length, 20); i++) {
 
-            item: getColumn(
-                headers,
-                ["Item Name", "Item"],
-                file.name
-            ),
+            const headers = rows[i];
 
-            quantity: getColumn(
-                headers,
-                ["Closing Qty", "Closing Quantity"],
-                file.name
-            )
-        };
+            try {
+
+                indexes = {
+                    location: getColumn(
+                        headers,
+                        ["Location Name", "Location"],
+                        file.name
+                    ),
+
+                    item: getColumn(
+                        headers,
+                        ["Item Name", "Item"],
+                        file.name
+                    ),
+
+                    quantity: getColumn(
+                        headers,
+                        ["Closing Qty", "Closing Quantity"],
+                        file.name
+                    )
+                };
+
+                headerRowIndex = i;
+                break;
+
+            } catch (error) {
+                // Continue checking the next row
+            }
+        }
+
+        if (headerRowIndex === -1) {
+
+            throw new Error(
+                "Could not find all required columns in " +
+                file.name +
+                ". Required: Location Name, Item Name, Closing Qty."
+            );
+
+        }
+
+        const headers = rows[headerRowIndex];
+
+        const dataRows = rows.slice(headerRowIndex + 1);
 
         return {
             headers,
-            rows: rows.slice(1),
+            rows: dataRows,
             indexes,
             sheetName
         };
     }
 
-    // Aggregate duplicate items by location and item
+    // --------------------------------------------------
+    // 6. Aggregate duplicate items
+    // --------------------------------------------------
+
     function aggregateStock(data) {
 
         const stockMap = new Map();
 
-        data.rows.forEach(row => {
+        data.rows.forEach((row, rowIndex) => {
 
-            const location = normalize(
+            const originalLocation = normalize(
                 row[data.indexes.location]
             );
 
-            const item = normalize(
+            const originalItem = normalize(
                 row[data.indexes.item]
             );
 
-            if (!location || !item) return;
+            if (!originalLocation || !originalItem) {
+                return;
+            }
+
+            const locationKey = normalizeKey(originalLocation);
+            const itemKey = normalizeKey(originalItem);
+
+            if (!locationKey || !itemKey) {
+                return;
+            }
 
             const rawQuantity = row[data.indexes.quantity];
 
@@ -165,18 +234,27 @@ document.addEventListener("DOMContentLoaded", function () {
             );
 
             if (!Number.isFinite(quantity)) {
+
                 throw new Error(
-                    "Invalid quantity for item: " + item
+                    "Invalid quantity in row " +
+                    (rowIndex + 2) +
+                    " for item: " + originalItem +
+                    " in worksheet: " + data.sheetName
                 );
+
             }
 
-            const key = JSON.stringify([location, item]);
+            // Match using normalized location and item
+            const key = JSON.stringify([
+                locationKey,
+                itemKey
+            ]);
 
             if (!stockMap.has(key)) {
 
                 stockMap.set(key, {
-                    location,
-                    item,
+                    location: originalLocation,
+                    item: originalItem,
                     quantity: 0
                 });
 
@@ -189,7 +267,10 @@ document.addEventListener("DOMContentLoaded", function () {
         return stockMap;
     }
 
-    // Display Excel preview
+    // --------------------------------------------------
+    // 7. Display Excel preview
+    // --------------------------------------------------
+
     function renderPreview(data, containerId, title) {
 
         const container = document.getElementById(containerId);
@@ -197,6 +278,7 @@ document.addEventListener("DOMContentLoaded", function () {
         const previewRows = data.rows.slice(0, 10);
 
         container.innerHTML = `
+
             <div class="sheet-card">
 
                 <h3>${escapeHTML(title)}</h3>
@@ -218,13 +300,19 @@ document.addEventListener("DOMContentLoaded", function () {
                         </thead>
 
                         <tbody>
+
                             ${previewRows.map(row => `
+
                                 <tr>
+
                                     ${data.headers.map((h, i) =>
                                         `<td>${escapeHTML(row[i])}</td>`
                                     ).join("")}
+
                                 </tr>
+
                             `).join("")}
+
                         </tbody>
 
                     </table>
@@ -232,10 +320,14 @@ document.addEventListener("DOMContentLoaded", function () {
                 </div>
 
             </div>
+
         `;
     }
 
-    // Compare Master and Location stock
+    // --------------------------------------------------
+    // 8. Compare Master and Location stock
+    // --------------------------------------------------
+
     function compareStock(masterStock, locationStock) {
 
         const allKeys = new Set([
@@ -247,33 +339,55 @@ document.addEventListener("DOMContentLoaded", function () {
 
         allKeys.forEach(key => {
 
+            const masterExists = masterStock.has(key);
+            const locationExists = locationStock.has(key);
+
             const master = masterStock.get(key);
             const location = locationStock.get(key);
 
-            const masterQty = master ? master.quantity : 0;
-            const locationQty = location ? location.quantity : 0;
+            const masterQty = masterExists
+                ? master.quantity
+                : 0;
 
+            const locationQty = locationExists
+                ? location.quantity
+                : 0;
+
+            // Location Qty - Master Qty
             const difference = locationQty - masterQty;
 
             let comparisonStatus;
 
-            if (!master) {
+            if (!masterExists) {
+
                 comparisonStatus = "Missing in Master";
-            } else if (!location) {
+
+            } else if (!locationExists) {
+
                 comparisonStatus = "Missing in Location";
+
             } else if (difference === 0) {
+
                 comparisonStatus = "Matched";
+
             } else {
+
                 comparisonStatus = "Difference";
+
             }
 
             results.push({
 
                 location: (location || master).location,
+
                 item: (location || master).item,
+
                 masterQty,
+
                 locationQty,
+
                 difference,
+
                 status: comparisonStatus
 
             });
@@ -281,12 +395,17 @@ document.addEventListener("DOMContentLoaded", function () {
         });
 
         return results.sort((a, b) =>
+
             a.location.localeCompare(b.location) ||
             a.item.localeCompare(b.item)
+
         );
     }
 
-    // Display reconciliation results
+    // --------------------------------------------------
+    // 9. Display reconciliation results
+    // --------------------------------------------------
+
     function displayResults(results) {
 
         const matched = results.filter(
@@ -307,18 +426,33 @@ document.addEventListener("DOMContentLoaded", function () {
 
                 <h2>Stock Reconciliation Results</h2>
 
-                <p><strong>Total Items:</strong> ${results.length}</p>
+                <p>
+                    <strong>Total Items:</strong>
+                    ${results.length}
+                </p>
 
-                <p><strong>Matched:</strong> ${matched}</p>
+                <p>
+                    <strong>Matched:</strong>
+                    ${matched}
+                </p>
 
-                <p><strong>Differences:</strong> ${differences}</p>
+                <p>
+                    <strong>Differences:</strong>
+                    ${differences}
+                </p>
 
-                <p><strong>Missing Records:</strong> ${missing}</p>
+                <p>
+                    <strong>Missing Records:</strong>
+                    ${missing}
+                </p>
 
-                <button type="button"
-                        id="downloadReport"
-                        class="compare-button">
+                <button
+                    type="button"
+                    id="downloadReport"
+                    class="compare-button">
+
                     Download Difference Excel
+
                 </button>
 
                 <div class="table-wrapper">
@@ -326,6 +460,7 @@ document.addEventListener("DOMContentLoaded", function () {
                     <table>
 
                         <thead>
+
                             <tr>
                                 <th>Location Name</th>
                                 <th>Item Name</th>
@@ -334,6 +469,7 @@ document.addEventListener("DOMContentLoaded", function () {
                                 <th>Difference Qty</th>
                                 <th>Status</th>
                             </tr>
+
                         </thead>
 
                         <tbody>
@@ -345,12 +481,19 @@ document.addEventListener("DOMContentLoaded", function () {
             html += `
 
                 <tr>
+
                     <td>${escapeHTML(r.location)}</td>
+
                     <td>${escapeHTML(r.item)}</td>
+
                     <td>${r.masterQty}</td>
+
                     <td>${r.locationQty}</td>
+
                     <td>${r.difference}</td>
+
                     <td>${escapeHTML(r.status)}</td>
+
                 </tr>
 
             `;
@@ -377,16 +520,24 @@ document.addEventListener("DOMContentLoaded", function () {
         );
     }
 
-    // Download Excel report
+    // --------------------------------------------------
+    // 10. Download Excel report
+    // --------------------------------------------------
+
     function downloadExcel() {
 
         const report = reconciliationData.map(r => ({
 
             "Location Name": r.location,
+
             "Item Name": r.item,
+
             "Master Qty": r.masterQty,
+
             "Location Qty": r.locationQty,
+
             "Difference Qty": r.difference,
+
             "Status": r.status
 
         }));
@@ -407,7 +558,10 @@ document.addEventListener("DOMContentLoaded", function () {
         );
     }
 
-    // Display selected filename
+    // --------------------------------------------------
+    // 11. Display selected filename
+    // --------------------------------------------------
+
     function showFileName(input) {
 
         input.addEventListener("change", function () {
@@ -441,7 +595,10 @@ document.addEventListener("DOMContentLoaded", function () {
     showFileName(masterInput);
     showFileName(locationInput);
 
-    // Main comparison process
+    // --------------------------------------------------
+    // 12. Main comparison process
+    // --------------------------------------------------
+
     form.addEventListener("submit", async function (event) {
 
         event.preventDefault();
@@ -452,6 +609,7 @@ document.addEventListener("DOMContentLoaded", function () {
             status.className = "";
 
             resultSection.innerHTML = "";
+            reconciliationData = [];
 
             validateFile(
                 masterInput.files[0],
@@ -464,22 +622,28 @@ document.addEventListener("DOMContentLoaded", function () {
             );
 
             if (typeof XLSX === "undefined") {
+
                 throw new Error(
                     "Excel library could not be loaded."
                 );
+
             }
 
             compareButton.disabled = true;
+
             compareButton.textContent = "Comparing Stock...";
 
+            // Read Master Excel
             const masterData = await loadSheet(
                 masterInput.files[0]
             );
 
+            // Read Location Excel
             const locationData = await loadSheet(
                 locationInput.files[0]
             );
 
+            // Display previews
             renderPreview(
                 masterData,
                 "masterPreview",
@@ -492,15 +656,18 @@ document.addEventListener("DOMContentLoaded", function () {
                 "Location Excel Information"
             );
 
+            // Aggregate duplicate records
             const masterStock = aggregateStock(masterData);
 
             const locationStock = aggregateStock(locationData);
 
+            // Compare stock
             reconciliationData = compareStock(
                 masterStock,
                 locationStock
             );
 
+            // Show results
             previewSection.style.display = "block";
 
             displayResults(reconciliationData);
@@ -515,6 +682,8 @@ document.addEventListener("DOMContentLoaded", function () {
             status.textContent = error.message;
 
             status.className = "alert error";
+
+            console.error("Stock reconciliation error:", error);
 
         } finally {
 
