@@ -32,9 +32,13 @@ document.addEventListener("DOMContentLoaded", function () {
         }
     }
 
-    // Normalize text for matching
+    // Normalize text: remove extra spaces, line breaks and BOM
     function normalize(value) {
-        return String(value ?? "").trim().toUpperCase();
+        return String(value ?? "")
+            .replace(/^\uFEFF/, "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .toUpperCase();
     }
 
     // Escape HTML
@@ -54,15 +58,23 @@ document.addEventListener("DOMContentLoaded", function () {
     }
 
     // Find Excel column index
-    function getColumn(headers, columnName) {
+    // Supports common column name variations
+    function getColumn(headers, acceptedNames, fileName) {
 
-        const index = headers.findIndex(
-            h => normalize(h) === normalize(columnName)
+        const names = Array.isArray(acceptedNames)
+            ? acceptedNames
+            : [acceptedNames];
+
+        const index = headers.findIndex(header =>
+            names.some(name => normalize(header) === normalize(name))
         );
 
         if (index === -1) {
             throw new Error(
-                "Required column not found: " + columnName
+                "Required column '" + names[0] + "' not found in '" +
+                fileName + "'. Found columns: " +
+                headers.map(h => String(h ?? "").trim()).join(" | ") +
+                ". Please check that the column headers are in the first row."
             );
         }
 
@@ -101,9 +113,23 @@ document.addEventListener("DOMContentLoaded", function () {
         const headers = rows[0];
 
         const indexes = {
-            location: getColumn(headers, "Location Name"),
-            item: getColumn(headers, "Item Name"),
-            quantity: getColumn(headers, "Closing Qty")
+            location: getColumn(
+                headers,
+                ["Location Name", "Location"],
+                file.name
+            ),
+
+            item: getColumn(
+                headers,
+                ["Item Name", "Item"],
+                file.name
+            ),
+
+            quantity: getColumn(
+                headers,
+                ["Closing Qty", "Closing Quantity"],
+                file.name
+            )
         };
 
         return {
